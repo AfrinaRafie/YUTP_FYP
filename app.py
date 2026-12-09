@@ -1,9 +1,13 @@
 import streamlit as st
 import pandas as pd
-import joblib
 import plotly.express as px
 import os
 from auth import authenticate_user
+from styles import panel, load_css, page_header, kpi_strip, section, BRAND
+
+st.set_page_config(page_title="YUTP Donor Intelligence", page_icon="YUTPlogo.jpg", layout="wide",
+                   initial_sidebar_state="expanded")
+load_css()
 
 
 
@@ -20,47 +24,41 @@ if "user_role" not in st.session_state:
 def login_page():
     import re
 
-    # Center login container
-    left, center, right = st.columns([1,2,1])
+    st.markdown("""
+    <style>
+    .login-brand{background:#0E2A3F;border-radius:16px;padding:44px 40px;color:#fff;height:100%;
+                 box-shadow:inset 0 -5px 0 #C9A227;min-height:352px;display:flex;flex-direction:column;justify-content:space-between}
+    .login-brand h1{color:#fff !important;font-size:34px !important;line-height:1.15;margin:0 0 14px 0 !important}
+    .login-brand p{color:#B9C7D3;font-size:15px;line-height:1.6;max-width:36ch}
+    .login-brand .foot{color:#8FA5B6;font-size:13px}
+    </style>""", unsafe_allow_html=True)
 
-    with center:
-        st.markdown(
-            """
-            <h1 style='text-align:center; margin-bottom:20px; color:#122741; font-size:28px; white-space:nowrap;'>
-            YUTP Donor Intelligence Dashboard
-            </h1>
-            """,
-            unsafe_allow_html=True
-        )
+    st.markdown("<div style='height:6vh'></div>", unsafe_allow_html=True)
+    _, brand_col, form_col, _ = st.columns([0.4, 1.15, 1, 0.4], gap="large")
 
-        st.markdown(
-            """
-            <style>
-            .login-title {
-                font-size: 28px;
-                font-weight: 600;
-                margin-bottom: 10px;
-                color: #122741;
-            }
-            .login-sub {
-                color: #6c757d;
-                margin-bottom: 25px;
-            }
-            </style>
-            """,
-            unsafe_allow_html=True
-        )
+    with brand_col:
+        st.markdown("""
+        <div class="login-brand">
+          <div>
+            <h1>YUTP Donor Intelligence</h1>
+            <p>Donor insights for the Yayasan UTP team.</p>
+          </div>
+          <div class="foot">Yayasan Universiti Teknologi PETRONAS<br>
+            <span style="opacity:.75">Academic project · simulated data · not an official YUTP system</span></div>
+        </div>""", unsafe_allow_html=True)
 
-        st.markdown("<div class='login-container'>", unsafe_allow_html=True)
-        login_container = st.container(border=True)
+    with form_col:
+        st.markdown("### Sign in")
+        login_container = panel()
 
         with login_container:
 
             # Ensure no logo or st.image is displayed in the login container
 
             user_type = st.radio(
-                "Access Portal",
-                ["YUTP Internal Staff", "Registered Donor"]
+                "I am",
+                ["YUTP Internal Staff", "Registered Donor"],
+                horizontal=True
             )
 
             if user_type == "YUTP Internal Staff":
@@ -70,7 +68,7 @@ def login_page():
                 username = st.text_input("Login ID (IC / Passport / Corporate Donor ID)")
                 password = None
 
-            if st.button("Login"):
+            if st.button("Sign in", type="primary", use_container_width=True):
                 if user_type == "YUTP Internal Staff":
                     # --------------------------------
                     # CASE 1: Staff login using @utp.my
@@ -82,6 +80,7 @@ def login_page():
                             st.session_state.logged_in = True
                             st.session_state.user_role = user["role"]
                             st.session_state.username = username
+                            st.rerun()  # open the dashboard immediately (no second click)
                         else:
                             st.error("Invalid staff email or password")
                     else:
@@ -111,12 +110,14 @@ def login_page():
                             st.session_state.logged_in = True
                             st.session_state.user_role = "donor"
                             st.session_state.username = username
+                            st.rerun()
                         else:
                             st.error("Donor login ID not found in records")
 
-                    except Exception:
+                    except Exception as e:
+                        if type(e).__name__ in ("RerunException", "StopException"):
+                            raise
                         st.error("Unable to verify donor login")
-                        st.markdown("</div>", unsafe_allow_html=True)
 
 # ==========================
 # LOGIN GATE
@@ -145,165 +146,14 @@ CATEGORY_COLOR_MAP = {
     "Staff": "#b5d1a9"        # Very light teal
 }
 
-# 1. Page Configuration
-
-st.set_page_config(page_title="YUTP Donor Intelligence", layout="wide", initial_sidebar_state="expanded")
-# Hide default Streamlit pages navigation completely
-st.markdown(
-    """
-    <style>
-    [data-testid="stSidebarNav"] {display:none !important;}
-    section[data-testid="stSidebarNav"] {display:none !important;}
-    div[data-testid="stSidebarNav"] {display:none !important;}
-    </style>
-    """,
-    unsafe_allow_html=True
-)
-
-# Load dashboard CSS styles
-from styles import load_css
-load_css()
-
-# -------------------------------------
-# GLOBAL PAGE LAYOUT IMPROVEMENTS
-# -------------------------------------
-st.markdown("""
-<style>
-
-/* Big page titles */
-.page-title{
-    font-size:30px;
-    font-weight:800;
-    color:#0b3d91;
-
-    background:#eaf2fb;
-    padding:12px 20px;
-    border-radius:10px;
-
-    border-left:6px solid #0b3d91;
-
-    margin-top:6px;
-    margin-bottom:18px;
-}
-
-/* Consistent spacing between dashboard sections */
-.section-spacing{
-    margin-top:10px;
-    margin-bottom:10px;
-}
-
-/* Make KPI card titles aligned */
-.kpi-title{
-    font-size:14px;
-    font-weight:600;
-    color:#6c7a86;
-}
-
-/* Ensure KPI values use consistent size */
-.kpi-value{
-    font-size:32px;
-    font-weight:900;
-    color:#122741;
-}
-
-/* Chart titles alignment */
-.plot-container .gtitle{
-    font-weight:700 !important;
-}
-
-/* =========================
-   FIX KPI CARD CONSISTENCY
-   ========================= */
-
-.kpi-card{
-    background-color:#f8f9fb;
-    padding:18px;
-    border-radius:12px;
-    text-align:center;
-
-    height:140px;              /* FORCE SAME HEIGHT */
-    display:flex;
-    flex-direction:column;
-    justify-content:center;
-    align-items:center;
-}
-
-.kpi-icon{
-    font-size:18px;
-    margin-bottom:6px;
-}
-
-.kpi-title{
-    font-size:12px;
-    color:#6c757d;
-    margin-bottom:6px;
-    text-transform:uppercase;
-}
-
-.kpi-value{
-    font-size:24px;
-    font-weight:700;
-    color:#122741;
-
-    line-height:1.2;
-    word-break:break-word;     /* PREVENT TEXT BREAKING LAYOUT */
-}
-
-.kpi-bar{
-    height:3px;
-    width:40px;
-    background:#122741;
-    margin-top:8px;
-    border-radius:2px;
-}
-
-/* =========================
-   FULL SCREEN DASHBOARD FIX
-   ========================= */
-
-.main {
-    overflow: hidden;
-}
-
-.block-container {
-    padding-top: 1rem;
-    padding-bottom: 0rem;
-    max-height: 100vh;
-}
-
-/* Reduce vertical spacing globally */
-.element-container {
-    margin-bottom: 0.5rem !important;
-}
-
-/* Reduce chart height consistency */
-.plot-container {
-    margin-top: 0 !important;
-    margin-bottom: 0 !important;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# 3. Define load_assets()
-# LOAD ML ASSETS
-
-@st.cache_resource
-def load_assets():
-    try:
-        model = joblib.load('donor_model.pkl')
-        le_cat = joblib.load('category_encoder.pkl')
-        return model, le_cat
-    except:
-        return None, None
-
-model, le_cat = load_assets()
-
-# 4. Load df
+# 3. Load data (donors + donations + engagement + AI predictions)
 # =========================
-# LOAD DATABASE DATA
+# The AI is trained OFFLINE by ai/train_models.py, which writes its results to the
+# ai_predictions table. The dashboard only reads those results - no fake formulas,
+# no random values, no hidden fallback "pseudo-AI".
 # =========================
 
+import numpy as np
 from data_access import get_full_dataset
 
 @st.cache_data
@@ -312,218 +162,9 @@ def load_data():
 
 df = load_data()
 
-# =====================================
 # FIX DATE TYPE (CRITICAL)
-# =====================================
 df['donation_date'] = pd.to_datetime(df['donation_date'], errors='coerce')
-
-# Remove invalid dates
 df = df.dropna(subset=['donation_date'])
-
-# =====================================
-# RFM FEATURE GENERATION (FOR ML)
-# =====================================
-import datetime
-
-def compute_rfm(df):
-    today = datetime.datetime(2025, 1, 1)
-
-    rfm = df.groupby('donor_id').agg({
-        'donation_date': lambda x: (today - x.max()).days,
-        'donor_id': 'count',
-        'donation_amount': 'sum'
-    }).rename(columns={
-        'donation_date': 'recency',
-        'donor_id': 'frequency',
-        'donation_amount': 'monetary'
-    }).reset_index()
-
-    return rfm
-
-
-# =====================================
-# GENERATE RFM DATA
-# =====================================
-rfm_df = compute_rfm(df)
-
-# =====================================
-# APPLY MACHINE LEARNING MODEL
-# =====================================
-if model is not None:
-
-    features = rfm_df[['recency', 'frequency', 'monetary']]
-
-    try:
-        rfm_df['predicted_likelihood'] = model.predict_proba(features)[:, 1]
-    except:
-        rfm_df['predicted_likelihood'] = model.predict(features)
-
-    # Merge predictions back into main dataset
-    df = df.merge(
-        rfm_df[['donor_id', 'predicted_likelihood']],
-        on='donor_id',
-        how='left'
-    )
-
-# =====================================
-# FALLBACK: PSEUDO-AI (RFM-BASED) IF ML OUTPUT MISSING/UNUSABLE
-# =====================================
-
-import numpy as np
-
-# If no ML output or constant values → compute pseudo-AI
-if (
-    "predicted_likelihood" not in df.columns
-    or df["predicted_likelihood"].isna().all()
-    or df["predicted_likelihood"].nunique() <= 1
-):
-
-    # Ensure datetime
-    df["donation_date"] = pd.to_datetime(df["donation_date"], errors="coerce")
-
-    # Recency (days since last donation)
-    recency_days = (pd.Timestamp.now() - df["donation_date"]).dt.days.clip(lower=1)
-
-    # Frequency (number of donations per donor)
-    frequency = df.groupby("donor_id")["donation_amount"].transform("count")
-    frequency_norm = frequency / frequency.max()
-
-    # Monetary (scaled donation amount)
-    monetary = df["donation_amount"] / df["donation_amount"].max()
-
-    # Recency score (inverse)
-    recency_score = 1 / recency_days
-    recency_score = recency_score / recency_score.max()
-
-    # Combine into likelihood score
-    df["predicted_likelihood"] = (
-        0.5 * monetary +
-        0.3 * frequency_norm +
-        0.2 * recency_score
-    ).clip(0.1, 0.95)
-
-# ----------------------------------------------------
-# DEMO DATA ENHANCEMENT
-# Prevent unrealistic constant donation values (e.g. RM 299 everywhere)
-# ----------------------------------------------------
-import numpy as np
-
-if "donation_amount" in df.columns:
-    unique_vals = df["donation_amount"].dropna().unique()
-
-    # If dataset looks synthetic (only one repeated amount), randomize realistic values
-    if len(unique_vals) <= 2:
-        np.random.seed(42)
-
-        donation_ranges = [
-            (200, 500),
-            (500, 2000),
-            (2000, 10000),
-            (10000, 50000),
-            (50000, 150000)
-        ]
-
-        random_amounts = []
-
-        for _ in range(len(df)):
-            low, high = donation_ranges[np.random.randint(0, len(donation_ranges))]
-            random_amounts.append(np.random.randint(low, high))
-
-        df["donation_amount"] = random_amounts
-
-# ----------------------------------------------------
-# AUTO CLEAN CORPORATE DONOR NAMES
-# Prevent human names appearing as corporate donors
-# ----------------------------------------------------
-import re
-
-if "donor_category" in df.columns and "donor_name" in df.columns:
-
-    CORPORATE_STRUCTURE = {
-        "PETRONAS": [
-            "PETRONAS Carigali",
-            "PETRONAS Chemicals",
-            "PETRONAS Gas",
-            "PETRONAS LNG"
-        ],
-        "Maybank": [
-            "Maybank Foundation",
-            "Maybank Islamic"
-        ],
-        "TNB": [
-            "Tenaga Nasional Berhad",
-            "TNB Generation"
-        ],
-        "Telekom Malaysia": [
-            "Telekom Malaysia Berhad",
-            "TM One"
-        ],
-        "Sime Darby": [
-            "Sime Darby Plantation",
-            "Sime Darby Property"
-        ],
-        "Axiata": [
-            "Axiata Group Berhad",
-            "CelcomDigi"
-        ],
-        "Shell": [
-            "Shell Malaysia"
-        ]
-    }
-
-    corporate_keywords = [
-        "petronas","maybank","berhad","foundation","shell",
-        "tenaga","sime","khazanah","axiata","uem","telekom",
-        "bank","group","holdings","corporation","corp","sdn","bhd"
-    ]
-
-    def clean_corporate_name(row):
-        name = str(row["donor_name"]).strip()
-
-        if row["donor_category"] == "Corporate":
-
-            name_lower = name.lower()
-
-            # If name contains known company keywords → keep it
-            if any(k in name_lower for k in corporate_keywords):
-                return name
-
-            # If detected as human name, assign a subsidiary from a realistic corporate group
-            if re.match(r"^[A-Za-z]+ [A-Za-z]+$", name):
-                import random
-                parent = random.choice(list(CORPORATE_STRUCTURE.keys()))
-                return random.choice(CORPORATE_STRUCTURE[parent])
-
-            # If still unclear, also assign a realistic subsidiary
-            import random
-            parent = random.choice(list(CORPORATE_STRUCTURE.keys()))
-            return random.choice(CORPORATE_STRUCTURE[parent])
-
-        return name
-
-    df["donor_name"] = df.apply(clean_corporate_name, axis=1)
-
-# ----------------------------------------------------
-# ALIGN CORPORATE PARENT WITH CORPORATE SUBSIDIARY
-# Ensures tables and charts show logical relationships
-# ----------------------------------------------------
-    if "donor_category" in df.columns:
-
-        def assign_corporate_parent(name):
-            n = str(name).lower()
-            for parent, subsidiaries in CORPORATE_STRUCTURE.items():
-                for sub in subsidiaries:
-                    if sub.lower() in n:
-                        return parent
-
-            return None
-
-        df["corporate_parent"] = df.apply(
-            lambda r: assign_corporate_parent(r["donor_name"])
-            if r["donor_category"] == "Corporate"
-            else None,
-            axis=1
-        )
 
 # -------------------------------------
 # STANDARDIZE CORPORATE CORE BUSINESS VALUES
@@ -634,59 +275,28 @@ selected_ai_confidence = []
 selected_parent = []
 selected_corporate = []
 
+def _logo_html():
+    import base64
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "YUTPlogo.jpg")
+    if not os.path.exists(path):
+        return ""
+    data = base64.b64encode(open(path, "rb").read()).decode()
+    return (f"<div style='background:#fff;border-radius:12px;padding:12px 16px;margin:0 0 16px 0;"
+            f"text-align:center;box-shadow:inset 0 -3px 0 #C9A227;'>"
+            f"<img src='data:image/jpeg;base64,{data}' alt='Yayasan UTP' style='width:100%;max-width:200px;'></div>")
+
+
 with st.sidebar:
 
-    st.markdown(
-        """
-        <style>
-        section[data-testid="stSidebar"] {
-            background-color: #0f2a44;
-        }
-
-        /* Sidebar title */
-        section[data-testid="stSidebar"] h3 {
-            color: white;
-        }
-
-        /* Navigation menu labels (force white text) */
-        section[data-testid="stSidebar"] .stRadio label span,
-        section[data-testid="stSidebar"] .stRadio label div,
-        section[data-testid="stSidebar"] .stRadio label {
-            color: white !important;
-            font-weight: 600 !important;
-        }
-
-        /* Filter section header */
-        section[data-testid="stSidebar"] h2 {
-            color: #d4af37;
-        }
-
-        /* Selectbox / Multiselect labels */
-        section[data-testid="stSidebar"] .stSelectbox label,
-        section[data-testid="stSidebar"] .stMultiSelect label,
-        section[data-testid="stSidebar"] .stSlider label,
-        section[data-testid="stSidebar"] .stTextInput label {
-            color: #d4af37;
-            font-weight: 600;
-        }
-
-        /* Hover highlight for navigation */
-        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] label:hover {
-            background-color: #1f4e79;
-            color: white;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
+    st.markdown(_logo_html(), unsafe_allow_html=True)
 
     st.markdown(
         """
-        <div style='color:white;font-size:20px;font-weight:700;margin-top:5px;'>
+        <div style='color:white;font-size:19px;font-weight:800;margin-top:4px;letter-spacing:-0.01em;'>
         YUTP Donor Intelligence
         </div>
-        <div style='color:#b5c7d3;font-size:13px;margin-bottom:10px;'>
-        Analytics Dashboard
+        <div style='color:#8FA5B6;font-size:13px;margin-bottom:12px;'>
+        Fundraising workspace
         </div>
         """,
         unsafe_allow_html=True
@@ -695,14 +305,14 @@ with st.sidebar:
     # -----------------------------
     # Logout Button (moved into sidebar)
     # -----------------------------
-    if st.button("Logout"):
+    if st.button("Sign out"):
         st.session_state.logged_in = False
         st.session_state.user_role = None
         st.session_state.username = None
         st.rerun()
 
     st.markdown("---")
-    st.markdown("### Dashboard Menu")
+    st.markdown("### Menu")
 
     user_role = st.session_state.user_role
 
@@ -731,14 +341,15 @@ with st.sidebar:
         page_options = ["📊 Executive Overview"]
 
     page = st.radio(
-        "",
-        page_options
+        "Navigation",
+        page_options,
+        label_visibility="collapsed"
     )
 
-    st.markdown("---")
-    # Show global filters only for dashboard pages (not donor portal)
-    if page != "💳 My Contributions":
-        st.markdown("## Filters")
+    # Show filters only on pages that have them (not donor portal / database management)
+    if page not in ["💳 My Contributions", "🗄 Database Management"]:
+        st.markdown("---")
+        st.markdown("### Filters")
 
     # ===============================
     # PAGE 1 — EXECUTIVE FILTERS
@@ -778,7 +389,6 @@ with st.sidebar:
     # ===============================
     # PAGE 1 — EXECUTIVE FILTERS
     # ===============================
-    from pages.executive import show_executive_page
     from pages.engagement import show_engagement_page
     # NOTE: show_title=False prevents duplicate page title
     from pages.ai_insights import show_ai_page
@@ -866,16 +476,6 @@ with st.sidebar:
     # ===============================
     elif page == "🧠 AI Donor Insights":
 
-        st.markdown("### AI Filters")
-
-        # Year filter (default = latest year)
-        available_years = sorted(df["year"].dropna().astype(int).unique())
-
-        selected_year = st.selectbox(
-            "Select Year",
-            available_years,
-            index=len(available_years) - 1
-        )
 
         # -----------------------------
         # PRIMARY FILTERS (USER FLOW)
@@ -923,22 +523,22 @@ with st.sidebar:
         # -----------------------------
 
         likelihood_filter = st.slider(
-            "Minimum Likelihood (%)",
+            "Minimum likelihood (%)",
             0,
             100,
             0
         )
 
         selected_ai_confidence = st.multiselect(
-            "AI Confidence",
+            "Outlook",
             ["High Potential", "Moderate Potential", "Low Potential"],
             default=["High Potential", "Moderate Potential", "Low Potential"]
         )
 
     # Global dashboard reset (only for dashboard analytics pages)
-    if page not in ["💳 My Contributions"]:
+    if page not in ["💳 My Contributions", "🗄 Database Management"]:
         st.markdown("---")
-        if st.button("Reset Filters", key="global_reset_filters"):
+        if st.button("Reset filters", key="global_reset_filters"):
             st.rerun()
 
 # 6. Initial Filtering (Base)
@@ -986,7 +586,7 @@ if page == "📊 Executive Overview":
         title="Total Donations by Fund Category",
         color="fund_category",
         category_orders={"fund_category": fund_order},
-        color_discrete_sequence=px.colors.qualitative.Set2
+        color_discrete_sequence=BRAND
     )
 
     import pandas as _pd
@@ -999,27 +599,32 @@ if page == "📊 Executive Overview":
         except Exception:
             current_year = _pd.Timestamp.today().year
 
-    quarterly_trend = (
-        exec_df[exec_df["year"] == current_year]
-        .groupby(["year", "quarter"])["donation_amount"]
-        .sum()
-        .reset_index()
-    )
-
-    quarterly_trend["Year_Quarter"] = (
-        quarterly_trend["year"].astype(str)
-        + " Q"
-        + quarterly_trend["quarter"].astype(str)
-    )
+    # Quarterly totals (year-aware). The latest quarter is marked "so far" if the data
+    # ends before the quarter does, so a partial quarter is not mistaken for a drop.
+    data_end = df["donation_date"].max()
+    q_all = (exec_df.assign(q=exec_df["donation_date"].dt.to_period("Q"))
+             .groupby("q")["donation_amount"].sum())
+    if selected_year == "All":
+        q_all = q_all.iloc[-12:]  # last 3 years
+    quarterly_trend = q_all.reset_index()
+    quarterly_trend["Year_Quarter"] = quarterly_trend["q"].astype(str).str.replace("Q", " Q")
+    partial_q = data_end.to_period("Q") if data_end < data_end.to_period("Q").end_time.normalize() else None
+    quarterly_trend["status"] = np.where(quarterly_trend["q"] == partial_q, "So far", "Complete")
+    trend_note = (f"{quarterly_trend['Year_Quarter'].iloc[0]} – {quarterly_trend['Year_Quarter'].iloc[-1]}"
+                  if len(quarterly_trend) else "")
 
     fig_quarter = px.line(
-        quarterly_trend,
+        quarterly_trend[quarterly_trend["status"] == "Complete"],
         x="Year_Quarter",
         y="donation_amount",
         markers=True,
-        title="Fundraising Trend by Quarter",
-        color_discrete_sequence=px.colors.qualitative.Set2
+        color_discrete_sequence=BRAND
     )
+    if partial_q is not None and (quarterly_trend["status"] == "So far").any():
+        tail = quarterly_trend.iloc[-2:]
+        fig_quarter.add_scatter(x=tail["Year_Quarter"], y=tail["donation_amount"], mode="lines+markers",
+                                line=dict(dash="dot", color="#8C9BAA", width=2), marker=dict(color="#8C9BAA", size=9),
+                                name="Quarter so far", hovertemplate="%{x} (so far)<br>RM %{y:,.0f}<extra></extra>")
 
     # -------------------------------------------------
     # Donor Category Distribution
@@ -1054,7 +659,7 @@ if page == "📊 Executive Overview":
         title="Donation Distribution by Donor Category",
         color="donor_category",
         category_orders={"donor_category": expected_categories},
-        color_discrete_sequence=px.colors.qualitative.Set2
+        color_discrete_sequence=BRAND
     )
 
     # =========================
@@ -1073,87 +678,47 @@ if page == "📊 Executive Overview":
     else:
         returning_rate = 0
 
-    quarter_sum = exec_df.groupby("quarter")["donation_amount"].sum().sort_index()
-
-    if len(quarter_sum) > 1:
-        prev_q = quarter_sum.iloc[-2]
-        curr_q = quarter_sum.iloc[-1]
-
-        # Prevent division by zero or unrealistic spikes
-        if prev_q == 0:
-            quarterly_growth = 0
-        else:
-            quarterly_growth = ((curr_q - prev_q) / prev_q) * 100
-            quarterly_growth = round(quarterly_growth, 1)
+    # Growth = last COMPLETE quarter vs the quarter before it (year-aware)
+    complete = quarterly_trend[quarterly_trend["status"] == "Complete"]
+    if len(complete) > 1 and complete["donation_amount"].iloc[-2] > 0:
+        prev_q, curr_q = complete["donation_amount"].iloc[-2], complete["donation_amount"].iloc[-1]
+        quarterly_growth = round((curr_q - prev_q) / prev_q * 100, 1)
+        growth_label = f"{complete['Year_Quarter'].iloc[-1]} vs {complete['Year_Quarter'].iloc[-2]}"
     else:
-        quarterly_growth = 0
+        quarterly_growth, growth_label = 0, "not enough quarters"
 
-    st.markdown("<div class='page-title'>Executive Overview</div>", unsafe_allow_html=True)
+    period_label = f"All years, {int(df['year'].min())}–{int(df['year'].max())}" if selected_year == "All" else f"Year {selected_year}"
+    page_header("Executive Overview", f"Fundraising performance at a glance · {period_label}")
 
-    c1, c2, c3, c4 = st.columns(4)
+    kpi_strip([
+        ("Total raised", f"RM {total_fund/1e6:,.2f}M" if total_fund >= 1e6 else f"RM {total_fund:,.0f}", period_label),
+        ("Donors", f"{total_donors:,}", "gave at least once"),
+        ("Quarterly growth", f"{quarterly_growth:+.1f}%", growth_label),
+        ("Returning donors", f"{returning_rate}%", "gave in more than one year"),
+    ])
 
-    with c1:
-        st.markdown(f"""
-            <div class="kpi-card">
-                <div class="kpi-icon">💰</div>
-                <div class="kpi-title">Total Fund</div>
-                <div class="kpi-value">RM {total_fund:,.0f}</div>
-                <div class="kpi-bar"></div>
-            </div>
-        """, unsafe_allow_html=True)
+    for fig in (fig_quarter, fig_category, fig_fund):
+        fig.update_layout(title=None)
 
-    with c2:
-        st.markdown(f"""
-            <div class="kpi-card">
-                <div class="kpi-icon">👥</div>
-                <div class="kpi-title">Total Donors</div>
-                <div class="kpi-value">{total_donors}</div>
-                <div class="kpi-bar"></div>
-            </div>
-        """, unsafe_allow_html=True)
+    with panel():
+        section("Fundraising by quarter", trend_note)
+        fig_quarter.update_traces(selector=dict(mode="lines+markers", name=None), line=dict(width=3))
+        fig_quarter.data[0].update(line=dict(width=3, color="#1D6F73"), marker=dict(size=8, color="#0E2A3F"),
+                                   hovertemplate="%{x}<br>RM %{y:,.0f}<extra></extra>")
+        fig_quarter.update_layout(height=290, xaxis_title=None, yaxis_title=None, yaxis_tickprefix="RM ",
+                                  yaxis_tickformat="~s", legend=dict(orientation="h", y=1.1, x=1, xanchor="right"))
+        st.plotly_chart(fig_quarter, use_container_width=True)
 
-    with c3:
-        st.markdown(f"""
-            <div class="kpi-card">
-                <div class="kpi-icon">📈</div>
-                <div class="kpi-title">Quarterly Growth</div>
-                <div class="kpi-value">{quarterly_growth}%</div>
-                <div class="kpi-bar"></div>
-            </div>
-        """, unsafe_allow_html=True)
-
-    with c4:
-        st.markdown(f"""
-            <div class="kpi-card">
-                <div class="kpi-icon">🔁</div>
-                <div class="kpi-title">Returning Donor Rate</div>
-                <div class="kpi-value">{returning_rate}%</div>
-                <div class="kpi-bar"></div>
-            </div>
-        """, unsafe_allow_html=True)
-
-    st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
-
-
-    # =========================
-    # EXECUTIVE OVERVIEW CHART LAYOUT (UPDATED)
-    # =========================
-
-    # Row 1 → Full width trend chart
-    fig_quarter.update_layout(height=300)
-    st.plotly_chart(fig_quarter, use_container_width=True)
-
-    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
-
-    # Row 2 → Pie (left) + Bar (right)
     col1, col2 = st.columns(2)
-
-    with col1:
-        fig_category.update_layout(height=300)
+    with col1, panel():
+        section("Donors by category", "number of donors")
+        fig_category.update_traces(hole=0.55, textinfo="percent", sort=False)
+        fig_category.update_layout(height=300, legend=dict(orientation="v", x=1, y=0.5))
         st.plotly_chart(fig_category, use_container_width=True)
-
-    with col2:
-        fig_fund.update_layout(height=300)
+    with col2, panel():
+        section("Donations by fund", "RM")
+        fig_fund.update_layout(height=300, showlegend=False, xaxis_title=None, yaxis_title=None,
+                               yaxis_tickformat=",.0f")
         st.plotly_chart(fig_fund, use_container_width=True)
 
 # =========================
@@ -1161,7 +726,7 @@ if page == "📊 Executive Overview":
 # =========================
 if page == "🤝 Donor Engagement Insights":
 
-    st.markdown("<div class='page-title'>Donor Engagement Insights</div>", unsafe_allow_html=True)
+    page_header("Donor Engagement Insights", "Where donations come from - by campaign, country and corporate partner")
 
     engagement_df = df.copy()
 

@@ -1,5 +1,5 @@
 """Quick test: can this computer talk to Google Gemini with the key in .streamlit/secrets.toml?
-Run:  python test_gemini.py
+Run (from the project folder):  python scripts/test_gemini.py
 """
 import re
 from pathlib import Path
@@ -7,7 +7,7 @@ from pathlib import Path
 from google import genai
 
 # Read the key from .streamlit/secrets.toml (never print it)
-secrets = Path(__file__).parent / ".streamlit" / "secrets.toml"
+secrets = Path(__file__).resolve().parent.parent / ".streamlit" / "secrets.toml"
 match = re.search(r'GEMINI_API_KEY\s*=\s*"([^"]+)"', secrets.read_text())
 if not match or match.group(1) == "paste-your-key-here":
     raise SystemExit("❌ No key found in .streamlit/secrets.toml")

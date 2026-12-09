@@ -2,7 +2,7 @@
 check_dataset.py - Is the dataset learnable? (honest time-based test, no leakage)
 Train: history up to Oct 2024 -> did they give Nov 2024-Oct 2025?
 Test : history up to Oct 2025 -> did they give Nov 2025-Oct 2026?  (period the model never saw)
-Run:  python check_dataset.py
+Run (from the project folder):  python scripts/check_dataset.py
 """
 import sqlite3, pandas as pd, numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -10,7 +10,8 @@ from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassif
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.metrics import roc_auc_score, accuracy_score, f1_score
-con=sqlite3.connect("yutp_donor_system_v2.db")
+from pathlib import Path
+con=sqlite3.connect(Path(__file__).resolve().parent.parent / "yutp_donor_system_v2.db")
 d=pd.read_sql("select * from donors",con); g=pd.read_sql("select * from donations",con,parse_dates=["donation_date"])
 a=pd.read_sql("select * from event_attendance",con,parse_dates=["event_date"])
 def build(cut):

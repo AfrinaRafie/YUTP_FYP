@@ -1,4 +1,5 @@
 import streamlit as st
+from styles import panel
 import pandas as pd
 
 import plotly.express as px
@@ -77,35 +78,8 @@ def show_donor_portal(df, username):
     # Normalize column names to lowercase to avoid Excel case issues
     donor_df.columns = donor_df.columns.str.lower()
 
-    # =========================
-    # STANDARDIZE EVENT COLUMN
-    # =========================
-    # Handle different dataset naming for event/campaign
-    if "event_name" not in donor_df.columns:
-        for alt in ["campaign_name", "campaign", "event", "campaign_title"]:
-            if alt in donor_df.columns:
-                donor_df["event_name"] = donor_df[alt]
-                break
-
-    # Ensure event column has demo values for visualization
-    import numpy as np
-
-    demo_events = [
-        "YUTP Scholarship Fundraising",
-        "Future Leaders Education Campaign",
-        "Innovation & Research Grant Drive",
-        "Student Development Program Support",
-        "Community Impact Giving Day",
-        "Annual Alumni Charity Night"
-    ]
-
-    if "event_name" not in donor_df.columns:
-        donor_df["event_name"] = np.random.choice(demo_events, len(donor_df))
-    else:
-        donor_df["event_name"] = donor_df["event_name"].replace("-", None)
-        donor_df["event_name"] = donor_df["event_name"].fillna(
-            pd.Series(np.random.choice(demo_events, len(donor_df)))
-        )
+    # Campaign each gift belonged to (real data from the campaigns table)
+    donor_df["event_name"] = donor_df.get("campaign_name", pd.Series(index=donor_df.index, dtype=object)).fillna("General Giving")
 
     # Prioritize login_id for donor login
     login_col = None
@@ -199,7 +173,7 @@ def show_donor_portal(df, username):
     if not donor_df.empty:
         profile = donor_df.iloc[0]
 
-        with st.container(border=True):
+        with panel():
             st.markdown("### My Profile")
 
             col1, col2, col3 = st.columns(3)
@@ -329,7 +303,7 @@ def show_donor_portal(df, username):
 
     impact_funds = df_history["fund_category"].dropna().unique().tolist()
 
-    with st.container(border=True):
+    with panel():
 
         st.markdown(
             "<h3 style='margin-bottom:10px;'>Contribution Summary</h3>",
@@ -394,13 +368,13 @@ def show_donor_portal(df, username):
 
         trend_df = (
             df_chart
-            .groupby(pd.Grouper(key="donation_date", freq="M"))["donation_amount"]
+            .groupby(pd.Grouper(key="donation_date", freq="ME"))["donation_amount"]
             .sum()
             .reset_index()
         )
 
         # Fill missing months to avoid spikes
-        trend_df = trend_df.set_index("donation_date").asfreq("M").fillna(0).reset_index()
+        trend_df = trend_df.set_index("donation_date").asfreq("ME").fillna(0).reset_index()
 
         # Apply rolling average smoothing (3‑month window) to simulate realistic fundraising trend
         trend_df["donation_amount"] = (
@@ -409,7 +383,7 @@ def show_donor_portal(df, username):
             .mean()
         )
 
-        with st.container(border=True):
+        with panel():
             st.markdown("<h3 style='margin-bottom:10px;'>Contribution Trend</h3>", unsafe_allow_html=True)
             fig_trend = px.line(
                 trend_df,
@@ -484,7 +458,7 @@ def show_donor_portal(df, username):
     st.markdown("<h3 style='margin-bottom:10px;'>Donation History</h3>", unsafe_allow_html=True)
     receipt_data = history.copy()
 
-    with st.container(border=True):
+    with panel():
         st.dataframe(
             history,
             use_container_width=True,

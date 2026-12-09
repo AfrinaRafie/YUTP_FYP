@@ -1,70 +1,14 @@
 import streamlit as st
+from styles import panel
 import sqlite3
 import pandas as pd
 
-with st.sidebar:
-    st.markdown("""
-        <div style="
-            background-color: white;
-            padding: 12px 0;
-            text-align: center;
-            border-bottom: 1px solid #e5e7eb;
-        ">
-    """, unsafe_allow_html=True)
-
-    st.image("YUTPlogo.jpg", width=140)
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-st.markdown("""
-<style>
-
-/* Page title styling */
-.page-title{
-    font-size:30px;
-    font-weight:800;
-    color:white;
-
-    background:#0f2a44;
-    padding:14px 20px;
-
-    margin-left:-1rem;
-    margin-right:-1rem;
-    margin-top:6px;
-    margin-bottom:18px;
-
-    border-radius:0px;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-
 def show_database_page():
 
-    st.markdown("<div class='page-title'>Database Management</div>", unsafe_allow_html=True)
+    from styles import page_header
+    page_header("Database Management", "Add donors, upload records and keep the donor list up to date")
 
-    # =========================
-    # SIDEBAR LOGO
-    # =========================
-    with st.sidebar:
-        st.markdown("""
-            <div style="
-                background-color: white;
-                padding: 15px 0;
-                margin-top: -20px;
-                margin-left: -10px;
-                margin-right: -10px;
-                text-align: center;
-                border-bottom: 1px solid #e5e7eb;
-            ">
-        """, unsafe_allow_html=True)
-
-        st.image("YUTPlogo.jpg", use_container_width=True)
-
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    DB_PATH = "yutp_donor_system.db"  # changeable for deployment
+    from database import DB_NAME as DB_PATH  # single source of truth for the DB location
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
@@ -374,7 +318,7 @@ button[kind="secondary"] {
     if donors.empty:
         st.info("No donor records found.")
     else:
-        with st.container(border=True):
+        with panel():
             st.markdown("### Donor Records")
 
             # Column headers

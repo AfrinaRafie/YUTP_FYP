@@ -19,7 +19,7 @@ with real-world behaviour built in:
 Output: a SQLite database (same schema as yutp_donor_system.db + 2 new tables
 `campaigns` and `event_attendance`) and an Excel copy for inspection.
 
-Run:  python generate_dataset.py
+Run (from the project folder):  python scripts/generate_dataset.py
 """
 
 import sqlite3
@@ -33,8 +33,9 @@ N_DONORS = 3000
 START = pd.Timestamp("2019-01-01")
 SNAPSHOT = pd.Timestamp("2026-10-31")  # "today" for the dataset
 
-OUT_DB = Path("yutp_donor_system_v2.db")
-OUT_XLSX = Path("YUTP_Donor_Data_v2_realistic.xlsx")
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DB = ROOT / "yutp_donor_system_v2.db"
+OUT_XLSX = ROOT / "YUTP_Donor_Data_v2_realistic.xlsx"
 
 rng = np.random.default_rng(SEED)
 MONTHS = pd.date_range(START, SNAPSHOT, freq="MS")
@@ -356,6 +357,27 @@ don_df.to_sql("donations", con, if_exists="append", index=False)
 eng_df.to_sql("donor_engagement", con, if_exists="append", index=False)
 att_df.to_sql("event_attendance", con, if_exists="append", index=False)
 camp_df.to_sql("campaigns", con, if_exists="append", index=False)
+
+# Staff logins: keep the existing ones if the original database is around,
+# otherwise create the demo accounts (simulated system - demo passwords only)
+import hashlib
+copied = 0
+for old_path in (ROOT / "yutp_donor_system.db", ROOT / "archive_v1" / "yutp_donor_system.db"):
+    if old_path.exists():
+        old = sqlite3.connect(old_path)
+        try:
+            users = old.execute("SELECT username, password_hash, role, created_at FROM users").fetchall()
+            cur.executemany("INSERT OR IGNORE INTO users (username, password_hash, role, created_at) VALUES (?,?,?,?)", users)
+            copied = len(users)
+        except sqlite3.Error:
+            pass
+        finally:
+            old.close()
+        break
+if not copied:
+    for user, pw, role in [("admin@utp.my", "admin123", "admin"), ("manager@utp.my", "manager123", "manager")]:
+        cur.execute("INSERT OR IGNORE INTO users (username, password_hash, role) VALUES (?,?,?)",
+                    (user, hashlib.sha256(pw.encode()).hexdigest(), role))
 con.commit()
 con.close()
 

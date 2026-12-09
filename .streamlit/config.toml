@@ -1,0 +1,10 @@
+[theme]
+base = "light"
+primaryColor = "#1D6F73"
+backgroundColor = "#F4F6F7"
+secondaryBackgroundColor = "#E8EDF0"
+textColor = "#18232E"
+
+[client]
+toolbarMode = "minimal"          # hides the developer "Deploy" button for staff
+showSidebarNavigation = false    # we use our own role-based menu

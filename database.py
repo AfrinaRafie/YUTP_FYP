@@ -1,7 +1,10 @@
 import sqlite3
 import os
-DB_NAME = "yutp_donor_system.db"
-print("Using database at:", os.path.abspath(DB_NAME))
+from pathlib import Path
+
+# v2 = realistic dataset + AI predictions (see generate_dataset.py and ai/train_models.py)
+DB_NAME = str(Path(__file__).resolve().parent / "yutp_donor_system_v2.db")
+print("Using database at:", DB_NAME)
 
 def get_connection():
     conn = sqlite3.connect(DB_NAME)

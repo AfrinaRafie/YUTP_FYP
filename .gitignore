@@ -13,3 +13,12 @@ __pycache__/
 # Secrets (API keys) - never upload
 .env
 .streamlit/secrets.toml
+
+# SQLite temporary files
+*.db-journal
+
+# Old v1 files kept locally only
+archive_v1/
+# Editor settings and generated data copy
+.vscode/
+YUTP_Donor_Data_v2_realistic.xlsx

@@ -25,16 +25,28 @@ def get_full_dataset():
         dn.donation_amount,
         dn.fund_category,
         dn.campaign_id,
+        c.campaign_name,
         dn.donation_date,
         dn.year,
         dn.month,
         dn.quarter,
 
         e.event_attendance_count,
-        e.last_event_date
+        e.last_event_date,
+
+        -- AI outputs (written by ai/train_models.py)
+        p.predicted_likelihood,
+        p.likelihood_band,
+        p.predicted_amount_12m,
+        p.segment,
+        p.at_risk_high_value,
+        p.predicted_interest_area,
+        p.top_reasons
     FROM donors d
     LEFT JOIN donations dn ON d.donor_id = dn.donor_id
     LEFT JOIN donor_engagement e ON d.donor_id = e.donor_id
+    LEFT JOIN ai_predictions p ON d.donor_id = p.donor_id
+    LEFT JOIN campaigns c ON dn.campaign_id = c.campaign_id
     """
     try:
         df = pd.read_sql_query(query, conn)

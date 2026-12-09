@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import numpy as np
+from styles import panel, BRAND
 
 
 def show_engagement_page(
@@ -34,60 +35,15 @@ def show_engagement_page(
 
     eng_df = df.copy()
 
-    # Ensure event_name column exists and replace placeholder values
-    event_map = {
-        1: "UTP Annual Dinner",
-        2: "UTP Innovation Challenge",
-        3: "Sustainability Summit",
-        4: "Scholarship & Bursary Ceremony",
-        5: "YUTP Charity Golf",
-        6: "Student Development Fundraiser",
-        7: "Research & Innovation Showcase"
-    }
-
-    if "event_name" not in eng_df.columns:
-        if "Event_Name" in eng_df.columns:
-            eng_df = eng_df.rename(columns={"Event_Name": "event_name"})
-        elif "campaign_id" in eng_df.columns:
-            eng_df["event_name"] = eng_df["campaign_id"].map(event_map)
-        else:
-            eng_df["event_name"] = None
-
-    # Replace generic placeholders like "General Donation"
-    eng_df["event_name"] = eng_df["event_name"].replace(
-        ["General Donation", "General Fundraising", None],
-        np.nan
-    )
-
-    if "campaign_id" in eng_df.columns:
-        eng_df["event_name"] = eng_df["event_name"].fillna(
-            eng_df["campaign_id"].map(event_map)
-        )
-
-    # If still missing, assign events based on month (more realistic for reporting)
-    remaining_mask = eng_df["event_name"].isna()
-    if remaining_mask.any() and "month" in eng_df.columns:
-
-        def map_event_by_month(m):
-            if m in [1, 2]:
-                return "UTP Annual Dinner"
-            elif m in [3, 4]:
-                return "UTP Innovation Challenge"
-            elif m in [5, 6]:
-                return "Sustainability Summit"
-            elif m in [7, 8]:
-                return "Scholarship & Bursary Ceremony"
-            elif m in [9, 10]:
-                return "YUTP Charity Golf"
-            else:
-                return "Research & Innovation Showcase"
-
-        eng_df.loc[remaining_mask, "event_name"] = eng_df.loc[remaining_mask, "month"].apply(map_event_by_month)
+    # Campaign each gift belonged to (real data from the campaigns table)
+    eng_df["event_name"] = eng_df["campaign_name"].fillna("General Giving")
 
     if selected_corporate_name:
         eng_df = eng_df[
             eng_df["donor_name"].isin(selected_corporate_name)
         ]
+
+    camp_base = eng_df.copy()  # all years - used for "vs last year"
 
     if selected_year != "All":
         eng_df = eng_df[eng_df["year"] == selected_year]
@@ -107,44 +63,47 @@ def show_engagement_page(
         ]
 
     # =========================
-    # MONTHLY TREND
+    # CAMPAIGN PERFORMANCE (real campaigns table)
     # =========================
+    # Period = selected year (or the latest year). "vs last year" compares the SAME months,
+    # so a year that is still in progress is compared fairly.
+    camp_year = int(camp_base["year"].max()) if selected_year == "All" else int(selected_year)
+    last_month = int(camp_base.loc[camp_base["year"] == camp_year, "month"].max() or 12)
+    months = selected_month if selected_month else list(range(1, last_month + 1))
 
-    monthly_trend = (
-        eng_df.groupby(["year", "month"])["donation_amount"]
-        .sum()
-        .reset_index()
-        .sort_values(["year", "month"])
-    )
+    def campaign_totals(year):
+        d = camp_base[(camp_base["year"] == year) & (camp_base["month"].isin(months))]
+        return d.groupby("event_name").agg(raised=("donation_amount", "sum"),
+                                           donors=("donor_id", "nunique"),
+                                           gifts=("donation_amount", "size"))
 
-    monthly_trend["Date"] = pd.to_datetime(
-        monthly_trend["year"].astype(str) + "-"
-        + monthly_trend["month"].astype(str) + "-01"
-    )
+    camp_now, camp_prev = campaign_totals(camp_year), campaign_totals(camp_year - 1)
+    camp = camp_now.join(camp_prev[["raised"]].rename(columns={"raised": "prev"}), how="left").reset_index()
+    camp["avg_gift"] = camp["raised"] / camp["gifts"]
+    camp["vs_last_year"] = np.where(camp["prev"] > 0, (camp["raised"] / camp["prev"] - 1) * 100, np.nan)
+    camp = camp.sort_values("raised", ascending=True)
+    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    camp_period = (f"{camp_year}" if len(months) == 12 else
+                   f"{month_names[min(months) - 1]}–{month_names[max(months) - 1]} {camp_year}")
 
-    fig_monthly = px.line(
-        monthly_trend,
-        x="Date",
-        y="donation_amount",
-        markers=True,
-        title=None,
-        color=None,
-        color_discrete_sequence=px.colors.qualitative.Set2
+    fig_campaign = px.bar(
+        camp, x="raised", y="event_name", orientation="h",
+        color=np.where(camp["event_name"] == "General Giving", "General", "Campaign"),
+        color_discrete_map={"Campaign": "#1D6F73", "General": "#8C9BAA"},
+        text=camp["raised"].map(lambda v: f"RM {v / 1e6:,.1f}M" if v >= 1e6 else f"RM {v / 1e3:,.0f}k"),
+        custom_data=["donors", "avg_gift"],
     )
-    fig_monthly.update_layout(
-        height=280,
-        xaxis_title=None,
-        yaxis_title=None,
-        legend_title=None,
-        showlegend=False
-    )
-    fig_monthly.update_layout(title_font=dict(size=14))
-    fig_monthly.update_layout(title_x=0)
-    fig_monthly.update_traces(name="")
-    fig_monthly.for_each_annotation(lambda a: a.update(text=""))
-    fig_monthly.update_layout(annotations=[])
-    for trace in fig_monthly.data:
-        trace.name = None
+    fig_campaign.update_traces(textposition="outside", cliponaxis=False,
+                               hovertemplate="<b>%{y}</b><br>RM %{x:,.0f}<br>%{customdata[0]:,} donors"
+                                             "<br>Average gift RM %{customdata[1]:,.0f}<extra></extra>")
+    fig_campaign.update_layout(height=280, showlegend=False, xaxis_title=None, yaxis_title=None,
+                               xaxis_showticklabels=False, margin=dict(r=70))
+
+    # Campaigns that ran last year but fall outside this period (e.g. December's Year-End drive)
+    not_yet = sorted(set(camp_base.loc[camp_base["year"] == camp_year - 1, "event_name"]) - set(camp["event_name"]))
+
+    camp_table = camp.sort_values("raised", ascending=False)[
+        ["event_name", "raised", "donors", "avg_gift", "vs_last_year"]]
 
     # =========================
     # ALUMNI MAP
@@ -164,7 +123,7 @@ def show_engagement_page(
         color="donation_amount",
         hover_name="country",
         title=None,
-        color_continuous_scale="Blues"
+        color_continuous_scale=["#E3EFEF", "#1D6F73", "#0E2A3F"]
     )
 
     fig_alumni_map.update_layout(
@@ -212,44 +171,6 @@ def show_engagement_page(
 
     corp_name_col = "corporate_parent"
 
-    # Ensure event_name exists and clean placeholder values
-    if "event_name" not in corp_df.columns:
-        if "Event_Name" in corp_df.columns:
-            corp_df = corp_df.rename(columns={"Event_Name": "event_name"})
-        elif "campaign_id" in corp_df.columns:
-            corp_df["event_name"] = corp_df["campaign_id"].map(event_map)
-        else:
-            corp_df["event_name"] = None
-
-    corp_df["event_name"] = corp_df["event_name"].replace(
-        ["General Donation", "General Fundraising", None],
-        np.nan
-    )
-
-    if "campaign_id" in corp_df.columns:
-        corp_df["event_name"] = corp_df["event_name"].fillna(
-            corp_df["campaign_id"].map(event_map)
-        )
-
-    remaining_mask = corp_df["event_name"].isna()
-    if remaining_mask.any() and "month" in corp_df.columns:
-
-        def map_event_by_month(m):
-            if m in [1, 2]:
-                return "UTP Annual Dinner"
-            elif m in [3, 4]:
-                return "UTP Innovation Challenge"
-            elif m in [5, 6]:
-                return "Sustainability Summit"
-            elif m in [7, 8]:
-                return "Scholarship & Bursary Ceremony"
-            elif m in [9, 10]:
-                return "YUTP Charity Golf"
-            else:
-                return "Research & Innovation Showcase"
-
-        corp_df.loc[remaining_mask, "event_name"] = corp_df.loc[remaining_mask, "month"].apply(map_event_by_month)
-
     # Calculate total contribution per industry
     corp_breakdown = (
         corp_df.groupby("corporate_core_business")["donation_amount"]
@@ -276,26 +197,20 @@ def show_engagement_page(
         .reset_index()
     )
 
+    corp_breakdown = corp_breakdown.sort_values("donation_amount")
     fig_corp = px.bar(
         corp_breakdown,
         y="corporate_core_business",
         x="donation_amount",
         title=None,
-        category_orders={"corporate_core_business": corp_order},
         orientation="h",
-        color="corporate_core_business",
-        color_discrete_sequence=[
-            "#0f2a44",
-            "#122741",
-            "#1f4e79",
-            "#2f6fed",
-            "#4a7fb0",
-            "#6c9bcf",
-            "#8fb8e0",
-            "#a9c9eb",
-            "#c6dcf5"
-        ]
+        color_discrete_sequence=["#1D6F73"],
+        text=corp_breakdown["donation_amount"].map(lambda v: f"RM {v/1e6:,.1f}M"),
     )
+    fig_corp.update_traces(textposition="outside", cliponaxis=False,
+                           hovertemplate="<b>%{y}</b><br>RM %{x:,.0f}<extra></extra>")
+    fig_corp.update_xaxes(showticklabels=False, showgrid=False)
+    fig_corp.update_layout(margin=dict(r=60))
 
     fig_corp.update_layout(
         xaxis_title=None,
@@ -332,8 +247,7 @@ def show_engagement_page(
         y="corporate_parent",
         x="Total_Donation",
         title=None,
-        color="Total_Donation",
-        color_continuous_scale="Tealgrn",
+        color_discrete_sequence=["#0E2A3F"],
         orientation="h",
         hover_data={
             "Events_Sponsored": True,
@@ -354,8 +268,7 @@ def show_engagement_page(
     fig_corp_leaderboard.update_layout(title_font=dict(size=14))
 
     fig_corp_leaderboard.update_layout(title_x=0)
-    fig_corp_leaderboard.update_layout(coloraxis_colorbar_title=None)
-    fig_corp_leaderboard.update_coloraxes(colorbar_title=None)
+    fig_corp_leaderboard.update_layout(yaxis=dict(autorange="reversed"), xaxis_tickprefix="RM ", xaxis_tickformat="~s")
     fig_corp_leaderboard.update_traces(name="")
     fig_corp_leaderboard.for_each_annotation(lambda a: a.update(text=""))
     fig_corp_leaderboard.update_layout(annotations=[])
@@ -363,7 +276,7 @@ def show_engagement_page(
         trace.name = None
 
     fig_corp_leaderboard.update_traces(
-        hovertemplate="<b>%{y}</b><br>Total Donation: RM %{x:,.0f}<br>Events Sponsored: %{customdata[0]}<br>Example Event: %{customdata[1]}"
+        hovertemplate="<b>%{y}</b><br>Total Donation: RM %{x:,.0f}<br>Campaigns supported: %{customdata[0]}"
     )
 
     # =========================
@@ -381,7 +294,7 @@ def show_engagement_page(
     corporate_events.rename(columns={
         corp_name_col: "Corporate Parent",
         "donor_name": "Corporate Subsidiary",
-        "event_name": "Event",
+        "event_name": "Campaign",
         "year": "Year",
         "donation_amount": "Total Donation (RM)"
     }, inplace=True)
@@ -390,41 +303,57 @@ def show_engagement_page(
     # POWER BI STYLE GRID LAYOUT
     # =========================
 
-    # ROW 1
+    # ROW 1 - campaign performance
+    with panel():
+        st.markdown(f"### Campaign performance · {camp_period}")
+        c_chart, c_table = st.columns([1, 1.25], gap="large")
+        with c_chart:
+            st.plotly_chart(fig_campaign, use_container_width=True)
+        with c_table:
+            st.dataframe(
+                camp_table, hide_index=True, use_container_width=True,
+                height=min(250, 38 + 35 * len(camp_table)),
+                column_config={
+                    "event_name": "Campaign",
+                    "raised": st.column_config.NumberColumn("Raised", format="RM %,.0f"),
+                    "donors": st.column_config.NumberColumn("Donors", format="%,d", width="small"),
+                    "avg_gift": st.column_config.NumberColumn("Avg gift", format="RM %,.0f", width="small"),
+                    "vs_last_year": st.column_config.NumberColumn("vs last yr", format="%+.0f%%", width="small"),
+                })
+            note = f"“vs last yr” compares the same months of {camp_year - 1}. General Giving = gifts outside a campaign."
+            if not_yet:
+                note += f" Not yet run in this period: {', '.join(not_yet)}."
+            st.caption(note)
+
+    # ROW 2
     col1, col2 = st.columns(2)
 
     with col1:
-        with st.container(border=True):
-            st.markdown("### Monthly Fundraising Trend")
-            st.plotly_chart(fig_monthly, use_container_width=True)
-
-    with col2:
-        with st.container(border=True):
-            st.markdown("### Global Alumni Donations by Country")
+        with panel():
+            st.markdown("### Alumni donations by country")
             st.plotly_chart(fig_alumni_map, use_container_width=True)
 
-    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
-
-    # ROW 2
-    col3, col4 = st.columns(2)
-
-    with col3:
-        with st.container(border=True):
-            st.markdown("### Corporate Donations by Impact Sector")
+    with col2:
+        with panel():
+            st.markdown("### Corporate giving by sector")
             st.plotly_chart(fig_corp, use_container_width=True)
 
-    with col4:
-        with st.container(border=True):
-            st.markdown("### Top Corporate Contributors")
-            st.plotly_chart(fig_corp_leaderboard, use_container_width=True)
+    # ROW 3
+    with panel():
+        st.markdown("### Top corporate contributors")
+        st.plotly_chart(fig_corp_leaderboard, use_container_width=True)
 
-    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
-
-    # ROW 3 (TABLE - allow minimal scroll)
-    with st.container(border=True):
-        st.markdown("### Corporate Contribution Details")
+    # ROW 4 (TABLE)
+    with panel():
+        st.markdown("### Corporate contributions by campaign")
+        table = corporate_events.copy()
+        if (table["Corporate Parent"] == table["Corporate Subsidiary"]).mean() > 0.8:
+            table = table.drop(columns=["Corporate Subsidiary"]).rename(columns={"Corporate Parent": "Corporate donor"})
         st.dataframe(
-            corporate_events,
+            table,
+            hide_index=True,
             use_container_width=True,
-            height=300
+            height=300,
+            column_config={"Total Donation (RM)": st.column_config.NumberColumn("Total donation", format="RM %,.0f"),
+                           "Year": st.column_config.NumberColumn(format="%d")}
         )
